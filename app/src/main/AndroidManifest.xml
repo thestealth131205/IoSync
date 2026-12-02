@@ -125,6 +125,13 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
+        <!-- Schlaf-/Wach-Status direkt von der Healthy-App auf diesem Handy (Oura-Ring-Quelle;
+             nur Healthy wird angenommen, Signaturprüfung im Provider) -->
+        <provider
+            android:name=".healthy.HealthySleepStatePhoneProvider"
+            android:authorities="com.iosync.app.healthy.phone"
+            android:exported="true" />
+
         <!-- Health Connect: Berechtigungs-Rationale → leitet auf MainActivity -->
         <activity-alias
             android:name="ViewPermissionUsageActivity"
