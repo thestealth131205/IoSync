@@ -8,6 +8,14 @@ data class ChangelogEntry(
 
 val appChangelog = listOf(
     ChangelogEntry(
+        version = "5.4.0",
+        date = "02.12.2026",
+        changes = listOf(
+            "Schlaf vom Oura Ring (über Healthy) wird jetzt auch ans Watchface weitergereicht, nicht nur an Home Assistant",
+            "Die Uhr fragt dafür nicht mehr erfolglos ihr eigenes Health Connect ab – der Ring schreibt dort nie etwas hin"
+        )
+    ),
+    ChangelogEntry(
         version = "5.3.1",
         date = "24.11.2026",
         changes = listOf(

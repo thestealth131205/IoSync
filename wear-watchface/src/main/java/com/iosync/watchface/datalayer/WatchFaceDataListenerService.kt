@@ -183,6 +183,8 @@ private const val KEY_WF_SLOT4_WARN2_VALUE = "wf_slot4_warn2_value"
 
 // ── Schlafdauer (vom Handy via Health Connect, in Minuten) ────────────────────
 private const val KEY_PHONE_SLEEP_MINUTES = "phone_sleep_minutes"
+/** Schlaf kommt nicht von der Uhr (z. B. Healthy mit Oura Ring statt Healthy-Uhr-App) — siehe `WatchFaceConfigCache.sleepFromPhone`. */
+private const val KEY_SLEEP_FROM_PHONE = "sleep_from_phone"
 
 // ── Wetter-Quelle: "openweather" oder "iobroker" ─────────────────────────────
 private const val KEY_WF_WEATHER_TEMP_SOURCE  = "wf_weather_temp_source"
@@ -360,6 +362,7 @@ class WatchFaceDataListenerService : WearableListenerService() {
                     WatchFaceConfigCache.phoneSpO2      = newSpO2
                     WatchFaceConfigCache.phoneCalories  = newKcal
                     if (dataMap.containsKey(KEY_PHONE_SLEEP_MINUTES)) WatchFaceConfigCache.phoneSleepMinutes = dataMap.getInt(KEY_PHONE_SLEEP_MINUTES)
+                    if (dataMap.containsKey(KEY_SLEEP_FROM_PHONE)) WatchFaceConfigCache.sleepFromPhone = dataMap.getBoolean(KEY_SLEEP_FROM_PHONE)
                     // Immer als "frisch" markieren wenn Daten vom Handy empfangen wurden –
                     // Wert 0 bedeutet "kein Messwert verfügbar", nicht "keine Verbindung".
                     // Vorher: nur bei Wert > 0 → nach 30 min stale → kcal zeigt "--" obwohl
@@ -518,6 +521,9 @@ object WatchFaceConfigCache {
     @Volatile var slotColor: String    = "neon_yellow"
     // Schlafdauer (vom Handy via Health Connect, in Minuten)
     @Volatile var phoneSleepMinutes: Int = 0
+    // Schlaf kommt vom Handy statt von der eigenen Health-Connect-Abfrage der Uhr (z. B. Healthy
+    // mit Oura Ring statt Healthy-Uhr-App als Schlafquelle) — siehe WearHealthConnectManager.
+    @Volatile var sleepFromPhone: Boolean = false
     // Gesundheitsdaten-Quelle: "local" = Uhr-Sensoren, "phone" = vom Smartphone
     @Volatile var healthDataSource: String = "local"
     // Pro-Typ Quelle: "local" = Uhr-Sensoren, "healthconnect" = Health Connect via App

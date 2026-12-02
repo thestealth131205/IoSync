@@ -534,6 +534,7 @@ class IoSyncWatchFaceRenderer(
         private const val KEY_PHONE_SPO2           = "phone_spo2"
         private const val KEY_PHONE_CALORIES       = "phone_calories"
         private const val KEY_PHONE_SLEEP_MINUTES  = "phone_sleep_minutes"
+        private const val KEY_SLEEP_FROM_PHONE     = "sleep_from_phone"
         private const val KEY_TIMESTAMP            = "timestamp"
     }
 
@@ -734,6 +735,7 @@ class IoSyncWatchFaceRenderer(
                             if (dataMap.containsKey(KEY_PHONE_SPO2))          WatchFaceConfigCache.phoneSpO2         = dataMap.getInt(KEY_PHONE_SPO2)
                             if (dataMap.containsKey(KEY_PHONE_CALORIES))      WatchFaceConfigCache.phoneCalories     = dataMap.getInt(KEY_PHONE_CALORIES)
                             if (dataMap.containsKey(KEY_PHONE_SLEEP_MINUTES)) WatchFaceConfigCache.phoneSleepMinutes = dataMap.getInt(KEY_PHONE_SLEEP_MINUTES)
+                            if (dataMap.containsKey(KEY_SLEEP_FROM_PHONE)) WatchFaceConfigCache.sleepFromPhone = dataMap.getBoolean(KEY_SLEEP_FROM_PHONE)
                             // Frische-Zeitstempel mitsetzen: ohne ihn gilt der initial geladene
                             // Wert als veraltet (phoneDataFresh = false) und der Health-Slot zeigt
                             // dauerhaft "--" – bis zufaellig ein Live-onDataChanged eintrifft.
@@ -824,6 +826,7 @@ class IoSyncWatchFaceRenderer(
                     WatchFaceConfigCache.phoneSpO2      = newSpO2
                     WatchFaceConfigCache.phoneCalories  = newKcal
                     if (dataMap.containsKey(KEY_PHONE_SLEEP_MINUTES)) WatchFaceConfigCache.phoneSleepMinutes = dataMap.getInt(KEY_PHONE_SLEEP_MINUTES)
+                    if (dataMap.containsKey(KEY_SLEEP_FROM_PHONE)) WatchFaceConfigCache.sleepFromPhone = dataMap.getBoolean(KEY_SLEEP_FROM_PHONE)
                     // Immer als "frisch" markieren – 0 bedeutet "kein Messwert", nicht "offline"
                     WatchFaceConfigCache.phoneHealthLastReceived = System.currentTimeMillis()
                 }
@@ -3593,8 +3596,12 @@ class IoSyncWatchFaceRenderer(
         val gap       = iconSize * 0.40f
         val rowY      = cy - radius * 0.62f
 
-        // Schlaf: lokaler Health Connect (Watch) hat Vorrang vor Phone-Wert
-        val sleepMin  = if (HealthDataCache.sleepMinutes > 0) HealthDataCache.sleepMinutes else config.phoneSleepMinutes
+        // Schlaf kommt vom Handy (z. B. Healthy mit Oura Ring): die eigene Health-Connect-Abfrage der
+        // Uhr bleibt dort ohnehin immer leer (siehe WearHealthConnectManager), config.phoneSleepMinutes
+        // hat Vorrang. Sonst wie bisher: lokaler Health Connect (Watch) vor Phone-Wert.
+        val sleepMin  = if (config.sleepFromPhone) config.phoneSleepMinutes
+            else if (HealthDataCache.sleepMinutes > 0) HealthDataCache.sleepMinutes
+            else config.phoneSleepMinutes
         val sleepText = if (sleepMin > 0) "${sleepMin / 60}h ${sleepMin % 60}m" else "--"
 
         healthValuePaint.color     = colorFromId(config.sleepColor)

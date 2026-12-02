@@ -256,6 +256,12 @@ private const val KEY_WF_P2_BAR_WARN2_VALUE = "wf_p2_bar_warn2_value"
 
 // ── Schlafdauer (Minuten, via Health Connect) ─────────────────────────────────
 private const val KEY_PHONE_SLEEP_MINUTES = "phone_sleep_minutes"
+/**
+ * Schlaf kommt nicht von der Uhr (z. B. Healthy mit Oura Ring statt Healthy-Uhr-App als
+ * Schlafquelle) — die Uhr soll ihre eigene, dort immer leere Health-Connect-Abfrage für Schlaf
+ * nicht mehr ausführen, sondern [KEY_PHONE_SLEEP_MINUTES] vom Handy übernehmen.
+ */
+private const val KEY_SLEEP_FROM_PHONE = "sleep_from_phone"
 
 @Singleton
 class WearDataLayerService @Inject constructor(
@@ -1003,6 +1009,36 @@ class WearDataLayerService @Inject constructor(
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "syncPhoneBatteryToWear fehlgeschlagen", e)
+            }
+        }
+    }
+
+    /**
+     * Schlafdauer der letzten Nacht, wenn sie nicht von der Uhr, sondern von Healthy auf dem Handy
+     * kommt (z.B. Oura Ring statt Healthy-Uhr-App als Schlafquelle) — siehe
+     * [com.iosync.app.healthy.HealthySleepStatePhoneProvider]. Setzt zugleich [KEY_SLEEP_FROM_PHONE],
+     * damit die Uhr ihre eigene, dort ohnehin immer leere Health-Connect-Abfrage für Schlaf
+     * abschaltet ([com.iosync.watchface.health.WearHealthConnectManager]) und stattdessen diesen
+     * Wert zeigt. [sleepMinutesLastNight] bleibt null, solange noch keine fertige Nacht vorliegt
+     * (z.B. die "schläft"-Meldung, bevor der Ring aufgewacht ist) — dann setzt die Uhr nur die
+     * Markierung, ohne den zuletzt gezeigten Minutenwert zu überschreiben.
+     */
+    suspend fun syncHealthySleepFromRingToWear(sleepMinutesLastNight: Int?) {
+        withContext(Dispatchers.IO) {
+            try {
+                val request = PutDataMapRequest.create(PATH_PHONE_HEALTH).apply {
+                    dataMap.putBoolean(KEY_SLEEP_FROM_PHONE, true)
+                    sleepMinutesLastNight?.let { dataMap.putInt(KEY_PHONE_SLEEP_MINUTES, it) }
+                    dataMap.putLong(KEY_TIMESTAMP, System.currentTimeMillis())
+                }.asPutDataRequest().setUrgent()
+                val result = withTimeoutOrNull(10_000L) { dataClient.putDataItem(request).await() }
+                if (result != null) {
+                    Log.d(TAG, "Schlaf vom Ring ($sleepMinutesLastNight min) an Wear OS übertragen")
+                } else {
+                    Log.w(TAG, "syncHealthySleepFromRingToWear Timeout – Uhr vermutlich getrennt")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "syncHealthySleepFromRingToWear fehlgeschlagen", e)
             }
         }
     }

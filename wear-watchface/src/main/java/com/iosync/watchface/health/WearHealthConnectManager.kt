@@ -11,6 +11,7 @@ import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import com.iosync.watchface.datalayer.WatchFaceConfigCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -164,7 +165,10 @@ class WearHealthConnectManager(private val context: Context) {
 
             // Schlafdauer: 48h-Fenster, damit Nachtschlaf (Start vor Mitternacht) gefunden wird.
             // Cache IMMER aktualisieren (auch auf 0), damit veraltete Werte nicht eingefroren bleiben.
-            if (granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
+            // Kommt Schlaf laut Handy nicht von der Uhr (z. B. Healthy mit Oura Ring statt
+            // Healthy-Uhr-App), landet er nie im eigenen Health Connect der Uhr — die Abfrage hier
+            // würde also nur Zeit/Akku für ein dauerhaft leeres Ergebnis kosten.
+            if (!WatchFaceConfigCache.sleepFromPhone && granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
                 try {
                     val sleepTimeRange = TimeRangeFilter.between(now.minus(48, ChronoUnit.HOURS), now)
                     val sleepResp = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, sleepTimeRange))

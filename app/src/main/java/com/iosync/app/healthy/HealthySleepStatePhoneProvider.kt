@@ -11,11 +11,13 @@ import android.util.Log
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.core.DataStore
 import com.iosync.app.data.sleep.HealthySleep
+import com.iosync.app.wear.WearDataLayerService
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.TimeUnit
 
 private const val TAG = "HealthySleepStatePhone"
 
@@ -46,6 +48,11 @@ private const val RESULT_ERROR = "error"
  * nicht — deshalb ruft Healthy diesen Provider auf dem Handy direkt auf (ContentResolver.call), so
  * wie es die Healthy-Uhr-App bereits beim Watchface tut ([HealthySleepStateProvider]). Angenommen
  * wird nur, was nachweislich von Healthy kommt (Paketname + Signatur).
+ *
+ * Reicht die Dauer der letzten Nacht zusätzlich per Data Layer an die Uhr weiter
+ * ([WearDataLayerService.syncHealthySleepFromRingToWear]): Der Ring hat die Daten nie ins eigene
+ * Health Connect der Uhr geschrieben, eine eigene Abfrage dort liefert deshalb nie etwas — die Uhr
+ * zeigt stattdessen diesen vom Handy übernommenen Wert.
  */
 class HealthySleepStatePhoneProvider : ContentProvider() {
 
@@ -53,6 +60,7 @@ class HealthySleepStatePhoneProvider : ContentProvider() {
     @InstallIn(SingletonComponent::class)
     interface Dependencies {
         fun dataStore(): DataStore<Preferences>
+        fun wearDataLayerService(): WearDataLayerService
     }
 
     override fun onCreate(): Boolean = true
@@ -84,6 +92,16 @@ class HealthySleepStatePhoneProvider : ContentProvider() {
                     sleepStart = sleepStart,
                     sleepEnd = sleepEnd,
                 )
+                // Nur die "wach"-Meldung trägt eine fertige Nacht (sleepStart UND sleepEnd); die
+                // vorangehende "schläft"-Meldung für dieselbe Nacht liefert sleepEnd noch nicht —
+                // dann nur die Markierung setzen, ohne die zuletzt gezeigte Dauer zu überschreiben.
+                val minutes = if (sleepStart != null && sleepEnd != null) {
+                    TimeUnit.MILLISECONDS.toMinutes(sleepEnd - sleepStart).toInt()
+                } else {
+                    null
+                }
+                runCatching { deps.wearDataLayerService().syncHealthySleepFromRingToWear(minutes) }
+                    .onFailure { Log.w(TAG, "Schlaf nicht an die Uhr weitergereicht", it) }
             }
             Bundle().apply { putBoolean(RESULT_OK, true) }
         } catch (e: Exception) {
