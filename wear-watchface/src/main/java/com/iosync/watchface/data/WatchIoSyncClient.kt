@@ -130,11 +130,12 @@ object WatchIoSyncClient {
         username: String,
         password: String,
         id: String,
-        value: String
+        value: String,
+        maxAttempts: Int = SET_STATE_MAX_ATTEMPTS
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val url  = buildUrl(host, port, "/api/setState", useHttps)
         var lastError: Throwable? = null
-        for (attempt in 1..SET_STATE_MAX_ATTEMPTS) {
+        for (attempt in 1..maxAttempts) {
             val result = runCatching {
                 val body = JSONObject().apply { put("id", id); put("value", value) }
                     .toString().toRequestBody("application/json".toMediaType())
@@ -148,8 +149,8 @@ object WatchIoSyncClient {
                 return@withContext result
             }
             lastError = result.exceptionOrNull()
-            Log.w(TAG, "setState($id) Versuch $attempt/$SET_STATE_MAX_ATTEMPTS fehlgeschlagen: ${lastError?.message}")
-            if (attempt < SET_STATE_MAX_ATTEMPTS) {
+            Log.w(TAG, "setState($id) Versuch $attempt/$maxAttempts fehlgeschlagen: ${lastError?.message}")
+            if (attempt < maxAttempts) {
                 delay(SET_STATE_BACKOFF_MS * attempt)
             }
         }

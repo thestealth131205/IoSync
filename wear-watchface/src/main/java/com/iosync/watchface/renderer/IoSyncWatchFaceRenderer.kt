@@ -574,7 +574,7 @@ class IoSyncWatchFaceRenderer(
         // Daten-Orchestrator starten: die Uhr fragt ioBroker-Datenpunkte + Wetter
         // ab v5 selbst ab (statt sie vom Handy zu empfangen) und zeichnet bei jedem
         // Update neu.
-        WatchDataSyncManager.start(invalidate = { invalidate() })
+        WatchDataSyncManager.start(context, invalidate = { invalidate() })
 
         scope.launch {
             currentUserStyleRepository.userStyle.collect { userStyle ->

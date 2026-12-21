@@ -8,6 +8,16 @@ data class ChangelogEntry(
 
 val appChangelog = listOf(
     ChangelogEntry(
+        version = "5.4.2",
+        date = "21.12.2026",
+        changes = listOf(
+            "Befehle der Uhr (Pillen, Helligkeit, Farbe, Weißton, Heizung) gehen jetzt auch durch, wenn das Handy länger im Ruhemodus lag: Erreicht die Uhr Home Assistant/ioBroker nicht direkt, schaltet das Handy stellvertretend",
+            "Die Akku-Anfrage der Uhr weckt das Handy jetzt zuverlässig (fehlender Manifest-Eintrag ergänzt) – der Handy-Akku wird direkt beantwortet",
+            "Kein Absturz mehr, wenn Android den Neustart des Hintergrund-Dienstes verbietet; NTP-Offset der Uhr wird zuverlässig gespeichert",
+            "Hinweis: App und Watchface müssen beide auf 5.4.2 aktualisiert werden"
+        )
+    ),
+    ChangelogEntry(
         version = "5.4.0",
         date = "02.12.2026",
         changes = listOf(

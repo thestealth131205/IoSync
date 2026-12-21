@@ -87,6 +87,24 @@
                     android:path="/iosync/watch/healthy_sleep"
                     android:scheme="wear" />
             </intent-filter>
+            <!-- Akku-Anfrage der Uhr beim Display-Einschalten. Ohne diesen Filter stellt
+                 Play Services die Message nie zu (onMessageReceived wurde nie aufgerufen). -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:path="/iosync/phone/request_battery"
+                    android:scheme="wear" />
+            </intent-filter>
+            <!-- Befehls-Weiterleitung: Uhr kommt nicht direkt an HA/ioBroker (Handy im Doze,
+                 BT-Internet-Proxy hängt) → Handy führt den Befehl selbst aus. -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:path="/iosync/phone/set_state"
+                    android:scheme="wear" />
+            </intent-filter>
         </service>
 
         <!-- Geofence-Übergänge (Betreten/Verlassen → Klingelmodus umschalten) -->

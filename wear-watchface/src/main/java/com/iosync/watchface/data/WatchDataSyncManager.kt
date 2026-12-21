@@ -1,6 +1,8 @@
 package com.iosync.watchface.data
 
+import android.content.Context
 import android.util.Log
+import com.google.android.gms.wearable.Wearable
 import com.iosync.watchface.datalayer.CachedState
 import com.iosync.watchface.datalayer.SmartHomeStateCache
 import com.iosync.watchface.datalayer.WatchFaceConfigCache
@@ -13,6 +15,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
+import org.json.JSONObject
 import java.util.Locale
 import kotlin.random.Random
 
@@ -64,6 +68,12 @@ object WatchDataSyncManager {
     // BT-Leitung für den Handy-Akku-Push freizuhalten (Traffic entzerren).
     private const val PUSH_MAX_WAIT_PRINTING_MS = 5_000L
 
+    // Befehls-Weiterleitung übers Handy: Schlägt der direkte HTTP-Befehl fehl (typisch,
+    // wenn das Handy länger im Doze liegt und der Bluetooth-Internet-Proxy hängt), geht
+    // der Befehl per MessageClient ans Handy, das ihn selbst an HA/ioBroker schickt.
+    // Die Data-Layer-Nachricht weckt die App auch aus dem Doze.
+    private const val PATH_RELAY_SET_STATE = "/iosync/phone/set_state"
+
     private var scope: CoroutineScope? = null
     private var fetchJob: Job? = null
     private var weatherJob: Job? = null
@@ -76,6 +86,7 @@ object WatchDataSyncManager {
     private var klipperProgressJob: Job? = null
 
     private var invalidate: (() -> Unit)? = null
+    private var appContext: Context? = null
     private val fetchMutex = Mutex()
 
     @Volatile private var running = false
@@ -107,14 +118,50 @@ object WatchDataSyncManager {
         if (c.useHomeAssistant) WatchHomeAssistantClient.fetchDataPoints(c.haHost, c.haPort, c.haUseHttps, c.haToken)
         else WatchIoSyncClient.fetchDataPoints(c.ioHost, c.ioPort, c.ioUseHttps, c.ioUsername, c.ioPassword)
 
-    private suspend fun backendSetState(c: WatchFaceConfigCache, id: String, value: String): Result<Unit> =
-        if (c.useHomeAssistant) WatchHomeAssistantClient.setState(c.haHost, c.haPort, c.haUseHttps, c.haToken, id, value)
-        else WatchIoSyncClient.setState(c.ioHost, c.ioPort, c.ioUseHttps, c.ioUsername, c.ioPassword, id, value)
+    private suspend fun directSetState(c: WatchFaceConfigCache, id: String, value: String, maxAttempts: Int): Result<Unit> =
+        if (c.useHomeAssistant) WatchHomeAssistantClient.setState(c.haHost, c.haPort, c.haUseHttps, c.haToken, id, value, maxAttempts)
+        else WatchIoSyncClient.setState(c.ioHost, c.ioPort, c.ioUseHttps, c.ioUsername, c.ioPassword, id, value, maxAttempts)
 
-    fun start(invalidate: () -> Unit) {
+    /**
+     * Befehl schreiben: erst ein direkter Versuch von der Uhr, bei Fehlschlag sofort
+     * Weiterleitung übers Handy ([relaySetStateViaPhone]). Ist kein Handy verbunden
+     * (Uhr nur im WLAN), wird direkt weiter wiederholt.
+     * Alle Befehle senden absolute Werte (kein relatives Umschalten), ein doppelt
+     * ankommender Befehl richtet daher keinen Schaden an.
+     */
+    private suspend fun backendSetState(c: WatchFaceConfigCache, id: String, value: String): Result<Unit> {
+        val direct = directSetState(c, id, value, maxAttempts = 1)
+        if (direct.isSuccess) return direct
+        if (relaySetStateViaPhone(id, value)) return Result.success(Unit)
+        return directSetState(c, id, value, maxAttempts = 2)
+    }
+
+    /** Schickt den Befehl ans Handy. true = mindestens ein Handy hat die Nachricht erhalten. */
+    private suspend fun relaySetStateViaPhone(id: String, value: String): Boolean {
+        val ctx = appContext ?: return false
+        return try {
+            val payload = JSONObject().apply { put("id", id); put("value", value) }
+                .toString().toByteArray(Charsets.UTF_8)
+            val nodes = Wearable.getNodeClient(ctx).connectedNodes.await()
+            var delivered = false
+            nodes.forEach { node ->
+                runCatching {
+                    Wearable.getMessageClient(ctx).sendMessage(node.id, PATH_RELAY_SET_STATE, payload).await()
+                }.onSuccess { delivered = true }
+            }
+            if (delivered) Log.d(TAG, "Befehl $id=$value übers Handy weitergeleitet")
+            delivered
+        } catch (e: Exception) {
+            Log.w(TAG, "Weiterleitung übers Handy fehlgeschlagen: ${e.message}")
+            false
+        }
+    }
+
+    fun start(context: Context, invalidate: () -> Unit) {
         if (running) return
         running = true
         this.invalidate = invalidate
+        appContext = context.applicationContext
         val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = s
         fetchJob   = s.launch { fetchLoop() }

@@ -135,7 +135,8 @@ object WatchHomeAssistantClient {
         useHttps: Boolean,
         token: String,
         id: String,
-        value: String
+        value: String,
+        maxAttempts: Int = SET_STATE_MAX_ATTEMPTS
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val entityId = id.substringBefore(ATTR_SEPARATOR)
         val domain = entityId.substringBefore('.', missingDelimiterValue = "")
@@ -144,7 +145,7 @@ object WatchHomeAssistantClient {
             .getOrElse { return@withContext Result.failure(it) }
         val url = buildUrl(host, port, "/api/services/$domain/$service", useHttps)
         var lastError: Throwable? = null
-        for (attempt in 1..SET_STATE_MAX_ATTEMPTS) {
+        for (attempt in 1..maxAttempts) {
             val result = runCatching {
                 val requestBody = body.toString().toRequestBody("application/json".toMediaType())
                 val response = commandClient.newCall(
@@ -157,8 +158,8 @@ object WatchHomeAssistantClient {
                 return@withContext result
             }
             lastError = result.exceptionOrNull()
-            Log.w(TAG, "setState($id) Versuch $attempt/$SET_STATE_MAX_ATTEMPTS fehlgeschlagen: ${lastError?.message}")
-            if (attempt < SET_STATE_MAX_ATTEMPTS) delay(SET_STATE_BACKOFF_MS * attempt)
+            Log.w(TAG, "setState($id) Versuch $attempt/$maxAttempts fehlgeschlagen: ${lastError?.message}")
+            if (attempt < maxAttempts) delay(SET_STATE_BACKOFF_MS * attempt)
         }
         Log.e(TAG, "setState($id) endgültig fehlgeschlagen: ${lastError?.message}")
         Result.failure(lastError ?: IllegalStateException("setState fehlgeschlagen"))
